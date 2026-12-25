@@ -26,12 +26,11 @@ input{width:100%;min-height:44px;border:0;border-bottom:1px solid var(--ink);bac
 label input{color:var(--ink)}
 ::placeholder{color:var(--soft);opacity:1}
 .head{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-@media(min-width:480px){.head{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}}
+@media(min-width:480px){.head{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:20px}}
 #tape{list-style:none;margin-block:14px 0;padding:0}
 #tape li{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(70px,26%) 40px;gap:0 8px;align-items:center;border-bottom:1px solid var(--line);padding:2px 0}
 #tape input{border:0}#tape .v{text-align:right;font-weight:600}
 #tape small{grid-column:2/4;text-align:right;color:var(--soft);font-size:13px;margin-top:-6px;padding-bottom:4px}
-#tape .empty{display:block;color:var(--soft);padding:14px 0;border:0}
 select{appearance:none;width:44px;height:44px;border:0;background:transparent;text-align:center;text-align-last:center;font-size:20px;font-weight:600;padding:0}
 option{color:#111;background:#fff}
 #disp{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-block:12px 4px}
@@ -61,20 +60,20 @@ summary span{font-size:14px;color:var(--soft);grid-column:1/3}
 </style></head><body>
 <main>
 <section id="calc" aria-label="Calculadora">
- <div class="top"><h1>Calculadora</h1><button class="txt" id="new">Nueva operación</button></div>
+ <div class="top"><h1>Calculadora</h1><button class="txt" id="new">Nueva</button></div>
  <div class="head">
-  <label>Nombre de la operación<input id="title" maxlength="120" autocomplete="off" placeholder="Ej.: Cena de hoy"></label>
-  <label>Fecha (si la dejas vacía, la de ahora)<input id="when" type="datetime-local"></label>
+  <label>Fecha<input id="when" type="datetime-local"></label>
+  <label>Título<input id="title" maxlength="120" autocomplete="off"></label>
  </div>
  <ol id="tape"></ol>
  <div id="disp"><span id="sign"></span><output id="num">0</output></div>
  <p id="msg" role="status"></p>
- <label>Concepto de este importe<input id="label" maxlength="120" autocomplete="off" enterkeyhint="done" placeholder="Ej.: Vino, taxi, postre…"></label>
+ <label>Concepto<input id="label" maxlength="120" autocomplete="off" enterkeyhint="done"></label>
  <div id="keys"></div>
 </section>
 <section id="hist" aria-label="Historial">
- <div class="top"><h2>Operaciones guardadas</h2></div>
- <label>Buscar por nombre, concepto o fecha<input id="q" type="search" autocomplete="off" placeholder="Ej.: cena"></label>
+ <div class="top"><h2>Historial</h2></div>
+ <label>Buscar<input id="q" type="search" autocomplete="off"></label>
  <div id="sum"><span id="count"></span><b id="total"></b></div>
  <div id="list"></div>
  <p class="note" id="store" role="status"></p>
@@ -118,8 +117,10 @@ function face(){const n=S.entry?S.entry.replace(/^\d+/,m=>m.replace(/\B(?=(\d{3}
  document.querySelectorAll('#keys .o').forEach(b=>b.classList.toggle('on',b.dataset.k===S.op));status()}
 function subs(){const r=run(S.lines);document.querySelectorAll('#tape small').forEach((e,i)=>e.textContent=i?'Subtotal '+fmt(r[i]):'')}
 function tape(){if(S.lines[0]&&'×÷'.includes(S.lines[0].op))S.lines[0].op='+';
- $('tape').innerHTML=S.lines.map((l,i)=>`<li data-i="${i}"><select aria-label="Operación de la línea ${i+1}">${(i?OPS:OPS.slice(0,2)).map(o=>`<option ${o===l.op?'selected':''}>${o}</option>`).join('')}</select><input class="l" aria-label="Concepto de la línea ${i+1}" maxlength="120" placeholder="Sin concepto" value="${esc(l.label)}"><input class="v" inputmode="decimal" aria-label="Importe de la línea ${i+1}" value="${esc(plain(l.v))}"><button aria-label="Quitar línea ${i+1}">✕</button><small></small></li>`).join('')||'<li class="empty">Teclea un importe, escribe a qué corresponde y pulsa + − × ÷. Cada línea queda anotada aquí y se calcula en orden, de arriba abajo.</li>';subs()}
-function draw(){$('title').value=S.title;$('label').value=S.label;$('when').value=S.when?local(S.when):'';tape();face();keep()}
+ $('tape').innerHTML=S.lines.map((l,i)=>`<li data-i="${i}"><select aria-label="Operación de la línea ${i+1}">${(i?OPS:OPS.slice(0,2)).map(o=>`<option ${o===l.op?'selected':''}>${o}</option>`).join('')}</select><input class="l" aria-label="Concepto de la línea ${i+1}" maxlength="120" placeholder="Sin concepto" value="${esc(l.label)}"><input class="v" inputmode="decimal" aria-label="Importe de la línea ${i+1}" value="${esc(plain(l.v))}"><button aria-label="Quitar línea ${i+1}">✕</button><small></small></li>`).join('');subs()}
+// Sin fecha elegida se muestra la hora actual; la definitiva se pone al guardar.
+const clock=()=>{if(document.activeElement!==$('when'))$('when').value=local(S.when||Date.now())};setInterval(clock,15000);
+function draw(){$('title').value=S.title;$('label').value=S.label;clock();tape();face();keep()}
 function load(n){S={...blank(),...n};draw()}
 function commit(){if(!S.entry)return;S.lines.push({op:S.op||'+',v:parse(S.entry.replace('.',''))||0,label:S.label.trim()});S.entry='';S.label='';S.dirty=true}
 
@@ -173,7 +174,7 @@ async function flush(){if(!col||busy)return;busy=true;
   state='ok'}catch(e){state=e?.code==='quota_exceeded'?'full':'err'}
  busy=false;note();if(state==='ok'&&Object.keys(out).length)flush()}
 function note(){const n=Object.keys(out).length;
- $('store').textContent=(state==='ok'&&!n?'Todo guardado en tu cuenta: lo verás desde cualquier dispositivo.':state==='wait'?'Conectando con tu cuenta…':state==='full'?'El almacenamiento está lleno: borra operaciones antiguas.':localOk?'Sin conexión con tu cuenta: por ahora se guarda solo en este navegador.':'Ahora mismo no se puede guardar. No cierres la página.')+(full?' Se muestran las 1000 más recientes.':'')}
+ $('store').textContent=(state==='ok'&&!n?'Guardado en tu cuenta.':state==='wait'?'Conectando con tu cuenta…':state==='full'?'El almacenamiento está lleno: borra operaciones antiguas.':localOk?'Guardado solo en este navegador.':'Ahora mismo no se puede guardar. No cierres la página.')+(full?' Se muestran las 1000 más recientes.':'')}
 async function connect(){const c=window.claude;if(!c?.use){state='err';return note()}
  const timer=setTimeout(()=>{if(state==='wait'){state='err';note()}},10000);
  try{const[db,user]=await Promise.all([c.use('db'),c.use('user')]);const me=await user?.id();if(!db||!me)throw 0;
@@ -192,7 +193,7 @@ function list(){const ops=all(),q=norm($('q').value.trim()),open=new Set([...doc
  $('total').textContent=fmt(clean(hit.reduce((a,o)=>a+(Number(o.result)||0),0)));
  let m='';$('list').innerHTML=hit.map(o=>{const k=new Date(o.when).toLocaleDateString('es-ES',{month:'long',year:'numeric'}),h=k===m?'':`<h3>${esc(m=k)}</h3>`;
   return h+`<details data-id="${esc(o.id)}" ${open.has(o.id)?'open':''}><summary><b>${esc(name(o))}</b><strong>${esc(fmt(o.result))}</strong><span>${esc(dt(o.when))}</span></summary>${o.lines.map((l,i)=>`<div class="row"><span>${i||l.op==='−'?esc(l.op):''}</span><span>${esc(l.label||'Sin concepto')}</span><span>${esc(fmt(l.v))}</span></div>`).join('')}<div class="acts"><button class="txt" data-a="open">Abrir y editar</button><button class="txt" data-a="dup">Duplicar</button><button class="txt" data-a="use">Sumar a la actual</button><button class="txt" data-a="copy">Copiar</button><button class="txt" data-a="del">Borrar</button></div></details>`}).join('')
-  ||`<p class="note">${q?'Ninguna operación coincide con la búsqueda.':'Aquí aparecerá cada operación, con su nombre, sus conceptos y su fecha, en cuanto pulses =.'}</p>`;note()}
+  ||`<p class="note">${q?'Ninguna operación coincide con la búsqueda.':'Todavía no hay nada guardado.'}</p>`;note()}
 $('q').oninput=list;
 $('list').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;const id=b.closest('details').dataset.id,o=all().find(x=>x.id===id);if(!o)return;
  const a=b.dataset.a,old=structuredClone(S),lost=(S.lines.length&&(S.dirty||!S.id))||S.entry,lines=o.lines.map(l=>({...l}));
