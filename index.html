@@ -3,6 +3,10 @@
 <title>Calculadora con historial</title>
 <meta name="claude:search" content="Calculadora de sumar, restar, multiplicar y dividir que guarda cada operación con nombre, conceptos y fecha. Se teclea un importe, se le pone un concepto y queda en una cinta con subtotales; el historial permite buscar, reabrir, corregir, duplicar o borrar. Teclado grande gris y negro con la tecla igual en amarillo. También: calculadora de gastos, cinta de sumadora.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#2b2b29">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#111,#f3f3f0);--slab:light-dark(#d8d8d4,#2b2b29);--key:light-dark(#fff,#3d3d3a);--soft:light-dark(#55554f,#b5b5ae);--line:light-dark(#b9b9b3,#4c4c48);--bad:light-dark(#a3180c,#ff9d90)}
@@ -57,6 +61,7 @@ summary span{font-size:14px;color:var(--soft);grid-column:1/3}
 .note{color:var(--soft)}#store{font-size:14px;margin-top:20px}
 #toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#111;color:#fff;border:1px solid #666;padding:4px 16px;display:flex;align-items:center;gap:10px;border-radius:4px;width:max-content;max-width:calc(100vw - 32px)}
 #toast button{color:#ffe600;font-weight:600}
+@media(max-width:480px){#calc{padding-top:8px}.top{margin-bottom:4px}.head{gap:4px}#disp{margin-block:4px 0}#msg:empty{display:none}#keys{margin-top:10px;gap:6px}#keys button{min-height:52px}}
 </style></head><body>
 <main>
 <section id="calc" aria-label="Calculadora">
@@ -77,6 +82,7 @@ summary span{font-size:14px;color:var(--soft);grid-column:1/3}
  <div id="sum"><span id="count"></span><b id="total"></b></div>
  <div id="list"></div>
  <p class="note" id="store" role="status"></p>
+ <div class="acts" id="backup" hidden><button class="txt" id="exp">Guardar copia</button><button class="txt" id="imp">Recuperar copia</button><input id="file" type="file" accept=".json,application/json" hidden></div>
 </section>
 </main>
 <div id="toast" role="status" hidden><span></span><button>Deshacer</button></div>
@@ -174,8 +180,8 @@ async function flush(){if(!col||busy)return;busy=true;
   state='ok'}catch(e){state=e?.code==='quota_exceeded'?'full':'err'}
  busy=false;note();if(state==='ok'&&Object.keys(out).length)flush()}
 function note(){const n=Object.keys(out).length;
- $('store').textContent=(state==='ok'&&!n?'Guardado en tu cuenta.':state==='wait'?'Conectando con tu cuenta…':state==='full'?'El almacenamiento está lleno: borra operaciones antiguas.':localOk?'Guardado solo en este navegador.':'Ahora mismo no se puede guardar. No cierres la página.')+(full?' Se muestran las 1000 más recientes.':'')}
-async function connect(){const c=window.claude;if(!c?.use){state='err';return note()}
+ $('store').textContent=(state==='ok'&&!n?'Guardado en tu cuenta.':state==='local'&&localOk?'Guardado en este dispositivo.':state==='wait'?'Conectando con tu cuenta…':state==='full'?'El almacenamiento está lleno: borra operaciones antiguas.':localOk?'Guardado solo en este navegador.':'Ahora mismo no se puede guardar. No cierres la página.')+(full?' Se muestran las 1000 más recientes.':'')}
+async function connect(){const c=window.claude;if(!c?.use){state='local';note();return standalone()}
  const timer=setTimeout(()=>{if(state==='wait'){state='err';note()}},10000);
  try{const[db,user]=await Promise.all([c.use('db'),c.use('user')]);const me=await user?.id();if(!db||!me)throw 0;
   col=db.collection('data/users/'+me);
@@ -183,6 +189,18 @@ async function connect(){const c=window.claude;if(!c?.use){state='err';return no
    base=new Map(s.docs.map(d=>[d.id,d.data()]));full=s.size>=1000;if(!s.metadata.fromCache){clearTimeout(timer);state='ok'}stash();list()},()=>{clearTimeout(timer);state='err';note()});
   flush()}catch{clearTimeout(timer);state='err';note()}}
 addEventListener('online',flush);setInterval(()=>{if(Object.keys(out).length)flush()},30000);
+
+/* ---- fuera de Claude: aplicación instalable, sin conexión y con copia de seguridad en archivo ---- */
+function standalone(){$('backup').hidden=false;navigator.storage?.persist?.().catch(()=>{});
+ if('serviceWorker'in navigator&&location.protocol==='https:'||location.hostname==='localhost')navigator.serviceWorker.register('sw.js').catch(()=>{})}
+$('exp').onclick=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({calculadora:1,operaciones:all()},null,1)],{type:'application/json'}));
+ a.href=u;a.download='calculadora-copia-'+local(Date.now()).slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),10000)};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const have=new Set(all().map(o=>o.id)),d=JSON.parse(await f.text()).operaciones;let n=0;
+  for(const o of d){if(typeof o.id!=='string'||have.has(o.id)||!Number.isFinite(o.when)||!Array.isArray(o.lines)||!o.lines.length||!o.lines.every(l=>OPS.includes(l.op)&&Number.isFinite(l.v)))continue;
+   const lines=o.lines.map(l=>({op:l.op,v:l.v,label:String(l.label??'')}));out[o.id]={title:String(o.title??''),when:o.when,lines,result:total(lines)};n++}
+  stash();list();toast(n===1?'1 operación recuperada':n+' operaciones recuperadas')}catch{toast('Ese archivo no es una copia de la calculadora')}};
 
 /* ---- historial ---- */
 const name=o=>o.title||o.lines.map(l=>l.label).filter(Boolean).slice(0,3).join(', ')||'Sin nombre';
